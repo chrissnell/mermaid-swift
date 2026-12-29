@@ -4,13 +4,14 @@ extension LayeredLayout {
     /// it in the parent layout as a single node of its size, and merges the
     /// two results. Returns nil when no cluster qualifies. This is how
     /// Mermaid honors `direction` inside subgraphs and composite states.
-    static func layoutCollapsingDirectedClusters(_ graph: LayeredGraph) -> LayeredLayout? {
+    static func layoutCollapsingDirectedClusters(_ graph: LayeredGraph) throws -> LayeredLayout? {
         let parent = Dictionary(graph.clusters.map { ($0.id, $0.parent) }, uniquingKeysWith: { a, _ in a })
         func isWithin(_ cluster: String?, _ ancestor: String) -> Bool {
-            var current = cluster
-            while let c = current {
+            var current = cluster, steps = 0
+            while let c = current, steps <= parent.count {
                 if c == ancestor { return true }
                 current = parent[c] ?? nil
+                steps += 1
             }
             return false
         }
@@ -19,13 +20,13 @@ extension LayeredLayout {
             let members = Set(graph.nodes.filter { isWithin($0.cluster, cluster.id) }.map(\.id))
             let inside = { (id: String) in members.contains(id) || subclusters.contains(id) }
             guard !members.isEmpty, graph.edges.allSatisfy({ inside($0.from) == inside($0.to) }) else { continue }
-            return collapse(graph, cluster: cluster, members: members, subclusters: subclusters, inside: inside)
+            return try collapse(graph, cluster: cluster, members: members, subclusters: subclusters, inside: inside)
         }
         return nil
     }
 
     private static func collapse(_ graph: LayeredGraph, cluster: LayeredGraph.Cluster, members: Set<String>,
-                                 subclusters: Set<String>, inside: (String) -> Bool) -> LayeredLayout {
+                                 subclusters: Set<String>, inside: (String) -> Bool) throws -> LayeredLayout {
         var inner = graph
         inner.direction = cluster.direction!
         inner.nodes = graph.nodes.filter { members.contains($0.id) }.map { node in
@@ -40,7 +41,7 @@ extension LayeredLayout {
         }
         let innerIndices = graph.edges.indices.filter { inside(graph.edges[$0].from) }
         inner.edges = innerIndices.map { graph.edges[$0] }
-        let innerLayout = compute(inner)
+        let innerLayout = try compute(inner)
 
         let padding = graph.clusterPadding
         let title = cluster.labelSize.height > 0 ? cluster.labelSize.height + 4 : 0
@@ -58,7 +59,7 @@ extension LayeredLayout {
             if edge.to == cluster.id { edge.to = placeholder }
             return edge
         }
-        let outerLayout = compute(outer)
+        let outerLayout = try compute(outer)
 
         let frame = outerLayout.nodes[placeholder]!
         let dx = frame.minX + (frame.width - innerLayout.size.width) / 2, dy = frame.minY + padding + title

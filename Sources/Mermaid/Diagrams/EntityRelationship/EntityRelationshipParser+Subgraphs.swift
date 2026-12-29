@@ -1,6 +1,7 @@
 extension EntityRelationshipParser {
     /// `subgraph id`, `subgraph id [Title words]`, or `subgraph "Title"`.
     mutating func openSubgraph(at location: SourceLocation) throws {
+        try Limits.checkNesting(openSubgraphs.count, at: location)
         scanner.skipWhitespace()
         let header = restOfLine()
         var id = header, title = header
@@ -14,6 +15,8 @@ extension EntityRelationshipParser {
         id = id.unquoted
         title = title.trimmingWhitespace().unquoted
         if id.isEmpty { id = "subGraph\(diagram.subgraphs.count)" }
+        // A repeated id would make a subgraph its own parent when nested.
+        id = id.madeUnique { id in diagram.subgraphs.contains { $0.id == id } }
         let parent = openSubgraphs.last.map { diagram.subgraphs[$0.index].id }
         diagram.subgraphs.append(.init(id: id, title: title, parent: parent))
         openSubgraphs.append(OpenSubgraph(index: diagram.subgraphs.count - 1, location: location))

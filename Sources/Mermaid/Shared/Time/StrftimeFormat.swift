@@ -61,8 +61,8 @@ struct StrftimeFormat: Hashable, Sendable {
         case "M": return p(c.minute, 2)
         case "p": return c.hour < 12 ? "AM" : "PM"
         case "q": return String((c.month - 1) / 3 + 1)
-        case "Q": return String(Int(date.milliseconds.rounded(.down)))
-        case "s": return String(Int((date.milliseconds / 1000).rounded(.down)))
+        case "Q": return String(Int(saturating: date.milliseconds.rounded(.down)))
+        case "s": return String(Int(saturating: (date.milliseconds / 1000).rounded(.down)))
         case "S": return p(c.second, 2)
         case "u": return String(c.weekday == 0 ? 7 : c.weekday)
         case "U": return p((c.dayOfYear - 1 + 7 - c.weekday) / 7, 2)

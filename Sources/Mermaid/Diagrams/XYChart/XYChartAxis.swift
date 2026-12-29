@@ -71,7 +71,7 @@ struct XYChartAxis {
 
     func tickLabel(_ value: Double) -> String {
         switch domain {
-        case .categories(let names): return names.indices.contains(Int(value)) ? names[Int(value)] : ""
+        case .categories(let names): return names.indices.contains(Int(saturating: value)) ? names[Int(saturating: value)] : ""
         case .linear: return ChartNumber.format(value)
         }
     }

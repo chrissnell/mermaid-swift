@@ -19,10 +19,24 @@ public enum CoreGraphicsRenderer {
         for item in scene.items { draw(item, in: context, fonts: fonts) }
     }
 
-    /// Renders `scene` into a new sRGB bitmap at `scale` pixels per point.
-    public static func makeImage(_ scene: Scene, scale: Double = 2, fonts: FontResolver = .shared) -> CGImage? {
-        let width = Int((scene.size.width * scale).rounded(.up))
-        let height = Int((scene.size.height * scale).rounded(.up))
+    /// The most pixels a bitmap may hold unless the caller asks for more:
+    /// 100 MB at four bytes each.
+    public static let defaultMaxPixels = 25_000_000
+
+    /// `scale`, reduced as far as a bitmap of `size` needs to fit `maxPixels`.
+    static func fittingScale(_ scale: Double, for size: Size, maxPixels: Int) -> Double {
+        let area = size.width * size.height
+        guard area > 0, scale > 0 else { return scale }
+        return min(scale, (Double(maxPixels) / area).squareRoot())
+    }
+
+    /// Renders `scene` into a new sRGB bitmap at `scale` pixels per point, or
+    /// fewer if it would otherwise exceed `maxPixels`.
+    public static func makeImage(_ scene: Scene, scale: Double = 2, maxPixels: Int = defaultMaxPixels,
+                                 fonts: FontResolver = .shared) -> CGImage? {
+        let scale = fittingScale(scale, for: scene.size, maxPixels: maxPixels)
+        let width = Int(saturating: (scene.size.width * scale).rounded(.up))
+        let height = Int(saturating: (scene.size.height * scale).rounded(.up))
         guard width > 0, height > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,

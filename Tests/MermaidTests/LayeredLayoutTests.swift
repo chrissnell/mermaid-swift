@@ -26,37 +26,37 @@ struct LayeredLayoutTests {
         }
     }
 
-    @Test func chainFlowsInDirection() {
-        let tb = LayeredLayout.compute(graph([("A", "B"), ("B", "C")]))
+    @Test func chainFlowsInDirection() throws {
+        let tb = try LayeredLayout.compute(graph([("A", "B"), ("B", "C")]))
         #expect(tb.nodes["A"]!.midY < tb.nodes["B"]!.midY)
         #expect(tb.nodes["B"]!.midY < tb.nodes["C"]!.midY)
         #expect(abs(tb.nodes["A"]!.midX - tb.nodes["C"]!.midX) < 0.5)
-        let lr = LayeredLayout.compute(graph([("A", "B")], direction: .leftToRight))
+        let lr = try LayeredLayout.compute(graph([("A", "B")], direction: .leftToRight))
         #expect(lr.nodes["A"]!.midX < lr.nodes["B"]!.midX)
-        let bt = LayeredLayout.compute(graph([("A", "B")], direction: .bottomToTop))
+        let bt = try LayeredLayout.compute(graph([("A", "B")], direction: .bottomToTop))
         #expect(bt.nodes["A"]!.midY > bt.nodes["B"]!.midY)
-        let rl = LayeredLayout.compute(graph([("A", "B")], direction: .rightToLeft))
+        let rl = try LayeredLayout.compute(graph([("A", "B")], direction: .rightToLeft))
         #expect(rl.nodes["A"]!.midX > rl.nodes["B"]!.midX)
     }
 
-    @Test func contentStartsAtOriginAndFitsSize() {
-        let layout = LayeredLayout.compute(graph([("A", "B"), ("A", "C"), ("B", "D"), ("C", "D")]))
+    @Test func contentStartsAtOriginAndFitsSize() throws {
+        let layout = try LayeredLayout.compute(graph([("A", "B"), ("A", "C"), ("B", "D"), ("C", "D")]))
         let all = layout.nodes.values.reduce(layout.nodes.values.first!) { $0.union($1) }
         #expect(abs(all.minX) < 0.001 && abs(all.minY) < 0.001)
         #expect(all.maxX <= layout.size.width + 0.001 && all.maxY <= layout.size.height + 0.001)
         assertNoOverlaps(layout)
     }
 
-    @Test func cyclesStillLayOutAndRouteInOriginalDirection() {
-        let layout = LayeredLayout.compute(graph([("A", "B"), ("B", "C"), ("C", "A")]))
+    @Test func cyclesStillLayOutAndRouteInOriginalDirection() throws {
+        let layout = try LayeredLayout.compute(graph([("A", "B"), ("B", "C"), ("C", "A")]))
         assertNoOverlaps(layout)
         let back = layout.edges[2].points
         #expect(back.first == layout.nodes["C"]!.center)
         #expect(back.last == layout.nodes["A"]!.center)
     }
 
-    @Test func longEdgesPassVerticallyThroughIntermediateRanks() {
-        let layout = LayeredLayout.compute(graph([("A", "B"), ("B", "C"), ("A", "C")]))
+    @Test func longEdgesPassVerticallyThroughIntermediateRanks() throws {
+        let layout = try LayeredLayout.compute(graph([("A", "B"), ("B", "C"), ("A", "C")]))
         let points = layout.edges[2].points
         // center, exit port, bend entry, bend exit, entry port, center
         #expect(points.count == 6)
@@ -68,8 +68,8 @@ struct LayeredLayoutTests {
         #expect(abs(points[2].x - layout.nodes["B"]!.midX) >= layout.nodes["B"]!.width / 2)
     }
 
-    @Test func edgesLeaveAndEnterThroughSpreadPorts() {
-        let layout = LayeredLayout.compute(graph([("A", "B"), ("A", "C"), ("A", "D")]))
+    @Test func edgesLeaveAndEnterThroughSpreadPorts() throws {
+        let layout = try LayeredLayout.compute(graph([("A", "B"), ("A", "C"), ("A", "D")]))
         let a = layout.nodes["A"]!
         let exits = layout.edges.map { $0.points[1] }
         #expect(exits.allSatisfy { abs($0.y - a.maxY) < 0.001 && $0.x > a.minX && $0.x < a.maxX })
@@ -79,18 +79,18 @@ struct LayeredLayoutTests {
         #expect(zip(exits, targets).sorted { $0.1 < $1.1 }.map(\.0.x) == exits.map(\.x).sorted())
     }
 
-    @Test func labeledEdgesGetALabelSlot() {
+    @Test func labeledEdgesGetALabelSlot() throws {
         var g = graph([("A", "B")])
         g.edges[0].labelSize = Size(40, 16)
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         let label = try! #require(layout.edges[0].labelCenter)
         #expect(label.y > layout.nodes["A"]!.maxY && label.y < layout.nodes["B"]!.minY)
     }
 
-    @Test func clustersContainMembersAndExcludeOthers() {
+    @Test func clustersContainMembersAndExcludeOthers() throws {
         let g = graph([("A", "B"), ("B", "C"), ("X", "C"), ("A", "X")],
                       clusters: [.init(id: "S", labelSize: Size(80, 18))], membership: ["A": "S", "B": "S"])
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         let box = try! #require(layout.clusters["S"])
         #expect(box.contains(layout.nodes["A"]!.center) && box.contains(layout.nodes["B"]!.center))
         #expect(!box.intersects(layout.nodes["X"]!))
@@ -99,37 +99,37 @@ struct LayeredLayoutTests {
         assertNoOverlaps(layout)
     }
 
-    @Test func nestedClustersNestAndSiblingsDoNotOverlap() {
+    @Test func nestedClustersNestAndSiblingsDoNotOverlap() throws {
         let g = graph([("A", "B"), ("C", "D"), ("B", "D")],
                       clusters: [.init(id: "outer"), .init(id: "inner", parent: "outer"), .init(id: "other")],
                       membership: ["A": "inner", "B": "outer", "C": "other", "D": "other"])
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         let outer = layout.clusters["outer"]!, inner = layout.clusters["inner"]!, other = layout.clusters["other"]!
         #expect(outer.contains(inner.origin) && outer.contains(Point(inner.maxX, inner.maxY)))
         #expect(!outer.intersects(other))
     }
 
-    @Test func edgesToClustersAndEmptyClusters() {
+    @Test func edgesToClustersAndEmptyClusters() throws {
         let g = graph([("A", "S"), ("A", "E")], clusters: [.init(id: "S"), .init(id: "E")], membership: ["B": "S"])
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         #expect(layout.clusters["E"] != nil)
         #expect(layout.edges[0].points.count >= 2)
         #expect(layout.edges[1].points.count >= 2)
     }
 
-    @Test func selfLoopsRouteBesideTheNode() {
-        let layout = LayeredLayout.compute(graph([("A", "A")]))
+    @Test func selfLoopsRouteBesideTheNode() throws {
+        let layout = try LayeredLayout.compute(graph([("A", "A")]))
         let points = layout.edges[0].points
         #expect(points.count == 4)
         #expect(points[1].x > layout.nodes["A"]!.maxX)
     }
 
-    @Test func isolatedClustersUseTheirOwnDirection() {
+    @Test func isolatedClustersUseTheirOwnDirection() throws {
         var g = graph([("A", "B"), ("B", "C"), ("X", "Y")],
                       clusters: [.init(id: "S", labelSize: Size(40, 16), direction: .leftToRight)],
                       membership: ["A": "S", "B": "S", "C": "S"])
         g.direction = .topToBottom
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         let a = layout.nodes["A"]!, b = layout.nodes["B"]!, c = layout.nodes["C"]!
         #expect(a.midX < b.midX && b.midX < c.midX)
         #expect(abs(a.midY - c.midY) < 0.5)
@@ -140,21 +140,21 @@ struct LayeredLayoutTests {
         assertNoOverlaps(layout)
     }
 
-    @Test func clusterDirectionIsIgnoredWhenEdgesCrossItsBoundary() {
+    @Test func clusterDirectionIsIgnoredWhenEdgesCrossItsBoundary() throws {
         let g = graph([("A", "B"), ("B", "X")],
                       clusters: [.init(id: "S", direction: .leftToRight)], membership: ["A": "S", "B": "S"])
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         #expect(layout.nodes["A"]!.midY < layout.nodes["B"]!.midY)
     }
 
-    @Test func edgesToACollapsedClusterAttachToItsBox() {
+    @Test func edgesToACollapsedClusterAttachToItsBox() throws {
         let g = graph([("A", "B"), ("X", "S")],
                       clusters: [.init(id: "S", direction: .leftToRight)], membership: ["A": "S", "B": "S"])
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         #expect(layout.edges[1].points.last == layout.clusters["S"]!.center)
     }
 
-    @Test func longEdgesPassingAClusterStayOnOneSide() {
+    @Test func longEdgesPassingAClusterStayOnOneSide() throws {
         // A long edge beside a cluster used to zig-zag from one side of each
         // rank to the other, drawing loops.
         var g = graph([("L", "M"), ("M", "A"), ("M", "B"), ("A", "S"), ("B", "S"),
@@ -162,7 +162,7 @@ struct LayeredLayoutTests {
                       clusters: [.init(id: "S", labelSize: Size(120, 16))],
                       membership: ["C1": "S", "C2": "S", "C3": "S"])
         g.edges += [.init(from: "C1", to: "C2"), .init(from: "C2", to: "C3")]
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         let box = layout.clusters["S"]!
         let route = layout.edges[8].points.dropFirst().dropLast()
         let sides = route.filter { $0.y > box.minY && $0.y < box.maxY }.map { $0.x < box.midX }
@@ -171,7 +171,7 @@ struct LayeredLayoutTests {
         #expect(route.allSatisfy { !box.contains($0) })
     }
 
-    @Test func longEdgeBendsLineUpInOneColumn() {
+    @Test func longEdgeBendsLineUpInOneColumn() throws {
         // Relaxation left a long edge's bends a few points apart, and the
         // smoothed curve through those jogs wobbled. Where nothing forces a
         // jog, every bend of the edge shares one x.
@@ -180,18 +180,18 @@ struct LayeredLayoutTests {
                       clusters: [.init(id: "S", labelSize: Size(120, 16))],
                       membership: ["C1": "S", "C2": "S", "C3": "S"])
         g.edges += [.init(from: "C1", to: "C2"), .init(from: "C2", to: "C3")]
-        let layout = LayeredLayout.compute(g)
+        let layout = try LayeredLayout.compute(g)
         let bends = layout.edges[8].points.dropFirst(2).dropLast(2)
         #expect(bends.count >= 6)
         #expect(Set(bends.map { ($0.x * 100).rounded() }).count == 1)
     }
 
-    @Test func gapsGrowWhenEdgesTravelFarSideways() {
+    @Test func gapsGrowWhenEdgesTravelFarSideways() throws {
         // A root fanning out to many children forces long sideways moves in
         // the gap below it; that gap grows so the edges are not near-flat.
         let children = (1...8).map { "C\($0)" }
-        let wide = LayeredLayout.compute(graph(children.map { ("R", $0) }))
-        let narrow = LayeredLayout.compute(graph([("R", "C1")]))
+        let wide = try LayeredLayout.compute(graph(children.map { ("R", $0) }))
+        let narrow = try LayeredLayout.compute(graph([("R", "C1")]))
         let gap = { (layout: LayeredLayout) in layout.nodes["C1"]!.minY - layout.nodes["R"]!.maxY }
         #expect(gap(wide) > gap(narrow) + 10)
     }

@@ -68,6 +68,7 @@ struct StateParser {
                   declaration.usesKeyword, declaration.kind == .state else {
                 throw MermaidError.syntax("Unexpected '{'", at: piece.location)
             }
+            try Limits.checkNesting(stack.count - 1, at: piece.location)
             stack[stack.count - 1].statements.removeLast()
             stack.append(Frame(declaration: declaration))
         case "}":
@@ -80,6 +81,7 @@ struct StateParser {
             case .statement(let statement):
                 stack[stack.count - 1].statements.append(statement)
             case .open(let declaration):
+                try Limits.checkNesting(stack.count - 1, at: piece.location)
                 stack.append(Frame(declaration: declaration))
             case .noteBody(let target, let position, let location):
                 let text = try noteBody(from: location)

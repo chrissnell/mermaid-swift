@@ -1,6 +1,6 @@
 extension StateDiagram: Diagram {
     public func scene(in context: RenderContext) throws -> Scene {
-        StateSceneBuilder(diagram: self, context: context).build()
+        try StateSceneBuilder(diagram: self, context: context).build()
     }
 }
 
@@ -85,9 +85,9 @@ struct StateSceneBuilder {
         var transitionLabels: [TextBlock?] = []
     }
 
-    func build() -> Scene {
+    func build() throws -> Scene {
         let measured = measure()
-        let layout = LayeredLayout.compute(graph(measured))
+        let layout = try LayeredLayout.compute(graph(measured))
         var items = draw(measured, layout: layout)
         // Fit the canvas to what was drawn: the room reserved for notes on
         // the far side of their state is empty, and self-loop labels may

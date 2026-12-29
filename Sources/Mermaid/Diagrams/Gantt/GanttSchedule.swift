@@ -37,6 +37,9 @@ struct GanttScheduler {
     var starts: [CivilDateTime?]
     var ends: [CivilDateTime?]
     var renderEnds: [CivilDateTime?]
+    /// Days tested against `excludes` so far, over every task.
+    private var checkedDays = 0
+    private static let isoDate = DayjsFormat("YYYY-MM-DD")
 
     init(diagram: GanttDiagram, today: CivilDateTime) {
         self.diagram = diagram
@@ -109,7 +112,7 @@ struct GanttScheduler {
             } else {
                 end = Self.duration(text).map { start.adding($0.amount, $0.unit) } ?? start
             }
-            manualEnd = DayjsFormat("YYYY-MM-DD").parse(text, reference: today) != nil
+            manualEnd = Self.isoDate.parse(text, reference: today) != nil
         }
 
         var renderEnd = end
@@ -159,7 +162,7 @@ struct GanttScheduler {
     /// Extends `end` by one day per excluded day between the start and the
     /// end, returning the new end and the end to draw (mermaid's
     /// `fixTaskDates`, including its day-after-start convention).
-    private func stretch(start: CivilDateTime, end originalEnd: CivilDateTime,
+    private mutating func stretch(start: CivilDateTime, end originalEnd: CivilDateTime,
                          task: GanttDiagram.Task) throws -> (CivilDateTime, CivilDateTime) {
         var day = start.adding(1, .day)
         var end = originalEnd
@@ -168,6 +171,8 @@ struct GanttScheduler {
         let limit = originalEnd.adding(10_000, .day)
         while day <= end {
             if !invalid { renderEnd = end }
+            checkedDays += 1
+            try Limits.check(checkedDays, Limits.excludedDayChecks, "days to compare with 'excludes'", at: task.location)
             invalid = isExcluded(day)
             if invalid {
                 end = end.adding(1, .day)
@@ -184,7 +189,7 @@ struct GanttScheduler {
     /// Whether `excludes` removes `date` (and `includes` does not restore it).
     func isExcluded(_ date: CivilDateTime) -> Bool {
         let formatted = format.format(date).lowercased()
-        let dateOnly = DayjsFormat("YYYY-MM-DD").format(date)
+        let dateOnly = Self.isoDate.format(date)
         if diagram.includes.contains(formatted) || diagram.includes.contains(dateOnly) { return false }
         let weekday = date.components.weekday
         if diagram.excludes.contains("weekends") {

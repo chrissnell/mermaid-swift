@@ -77,22 +77,30 @@ struct SankeyLayout: Sendable {
 
     // MARK: - Columns
 
-    /// Breadth-first depth from the sources and height from the sinks.
+    /// The longest path to each node from the sources (its depth) and from
+    /// the sinks (its height), each in one pass in topological order.
     private mutating func computeDepths() {
-        func sweep(_ next: (Node) -> [Int], _ assign: (inout Node, Int) -> Void) {
-            var current = Set(nodes.indices), level = 0
-            while !current.isEmpty, level <= nodes.count {
-                var following = Set<Int>()
-                for i in current.sorted() {
-                    assign(&nodes[i], level)
-                    following.formUnion(next(nodes[i]))
+        func longestPaths(next: (Node) -> [Int], previous: (Node) -> [Int]) -> [Int] {
+            var level = [Int](repeating: 0, count: nodes.count)
+            var waiting = nodes.map { previous($0).count }
+            var ready = nodes.indices.filter { waiting[$0] == 0 }
+            while let i = ready.popLast() {
+                for j in next(nodes[i]) {
+                    level[j] = max(level[j], level[i] + 1)
+                    waiting[j] -= 1
+                    if waiting[j] == 0 { ready.append(j) }
                 }
-                current = following
-                level += 1
             }
+            return level
         }
-        sweep({ $0.sourceLinks.map { links[$0].target } }, { $0.depth = $1 })
-        sweep({ $0.targetLinks.map { links[$0].source } }, { $0.height = $1 })
+        let targets = { [links] (node: Node) in node.sourceLinks.map { links[$0].target } }
+        let sources = { [links] (node: Node) in node.targetLinks.map { links[$0].source } }
+        let depths = longestPaths(next: targets, previous: sources)
+        let heights = longestPaths(next: sources, previous: targets)
+        for i in nodes.indices {
+            nodes[i].depth = depths[i]
+            nodes[i].height = heights[i]
+        }
     }
 
     private func column(of node: Node, count: Int) -> Int {

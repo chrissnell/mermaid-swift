@@ -15,6 +15,9 @@ extension ClassParser {
         guard s.consume("{") else {
             throw MermaidError.syntax("Expected '{' after namespace '\(name.id)'", at: s.location)
         }
+        // `A.B.C` nests as deeply as three blocks would.
+        let enclosing = namespaceStack.last.map { $0.id.count { $0 == "." } + 1 } ?? 0
+        try Limits.checkNesting(enclosing + name.id.count { $0 == "." }, at: location)
         let id = addNamespace(name.id, label: label)
         namespaceStack.append(OpenBlock(id: id, location: location))
         try continueLine(&s)

@@ -11,8 +11,18 @@ extension LayeredEngine {
         }
         var layers = [[Int]](repeating: [], count: rankCount)
         for v in initialOrder(down: down) { layers[vertices[v].rank].append(v) }
-        for r in layers.indices { layers[r] = sortLayer(layers[r], keys: positionKeys(layers[r]), layers: layers) }
         setOrders(layers)
+        var sorter = ClusterSorter(self, layers: layers)
+        var keys = [Double](repeating: 0, count: vertices.count)
+        func resort(_ r: Int) {
+            layers[r] = sorter.sorted(layers[r], rank: r, keys: keys, engine: self)
+            setOrders(layers[r])
+            sorter.update(rank: r, layer: layers[r], engine: self)
+        }
+        for r in layers.indices {
+            for v in layers[r] { keys[v] = Double(vertices[v].order) }
+            resort(r)
+        }
 
         var best = layers
         var bestCrossings = crossings(layers, down: down)
@@ -20,7 +30,6 @@ extension LayeredEngine {
             let downward = iteration % 2 == 0
             let ranks = downward ? Array(layers.indices.dropFirst()) : Array(layers.indices.dropLast().reversed())
             for r in ranks {
-                var keys: [Int: Double] = [:]
                 for v in layers[r] {
                     let neighbors = downward ? up[v] : down[v]
                     let total = neighbors.reduce(0) { $0 + $1.1 }
@@ -28,8 +37,7 @@ extension LayeredEngine {
                         ? neighbors.reduce(0) { $0 + Double(vertices[$1.0].order) * $1.1 } / total
                         : Double(vertices[v].order)
                 }
-                layers[r] = sortLayer(layers[r], keys: keys, layers: layers)
-                setOrders(layers)
+                resort(r)
             }
             let count = crossings(layers, down: down)
             if count < bestCrossings {
@@ -40,6 +48,7 @@ extension LayeredEngine {
         layers = best
         setOrders(layers)
         transpose(&layers, up: up, down: down)
+        for r in layers.indices { sorter.update(rank: r, layer: layers[r], engine: self) }
         if !clusterParent.isEmpty {
             // Give each long edge one key for all its ranks, so its order
             // relative to cluster blocks agrees in every rank.
@@ -56,11 +65,11 @@ extension LayeredEngine {
                 // pushed long edges to one end of each rank and made them
                 // zig-zag from side to side.
                 let size = Double(max(1, layers[r].count))
-                var keys = Dictionary(uniqueKeysWithValues: layers[r].map { ($0, Double(vertices[$0].order) / size * 1000) })
                 for v in layers[r] {
+                    keys[v] = Double(vertices[v].order) / size * 1000
                     if let edge = chainEdge(v), let k = chainKeys[edge] { keys[v] = k.sum / k.count * 1000 }
                 }
-                layers[r] = sortLayer(layers[r], keys: keys, layers: layers)
+                layers[r] = sorter.sorted(layers[r], rank: r, keys: keys, engine: self)
             }
             setOrders(layers)
         }
@@ -127,74 +136,145 @@ extension LayeredEngine {
         return result
     }
 
-    private func positionKeys(_ layer: [Int]) -> [Int: Double] {
-        Dictionary(uniqueKeysWithValues: layer.enumerated().map { ($1, Double($0)) })
-    }
-
     private mutating func setOrders(_ layers: [[Int]]) {
-        for layer in layers { for (i, v) in layer.enumerated() { vertices[v].order = i } }
+        for layer in layers { setOrders(layer) }
     }
 
-    /// Sorts a layer by `keys`, grouping each cluster's vertices into one
-    /// contiguous block (recursively), pinning cluster borders to the block
-    /// ends, and ordering sibling clusters by a key shared across ranks.
-    private func sortLayer(_ layer: [Int], keys: [Int: Double], layers: [[Int]]) -> [Int] {
-        guard !clusterParent.isEmpty else {
-            return layer.sorted { (keys[$0] ?? 0, vertices[$0].order) < (keys[$1] ?? 0, vertices[$1].order) }
-        }
-        let clusterKeys = globalClusterKeys(layers)
-        func block(_ members: [Int], level: Int?) -> [Int] {
-            var groups: [(key: Double, tie: Int, items: [Int])] = []
-            var childMembers: [Int: [Int]] = [:]
-            var left: [Int] = [], right: [Int] = []
-            for v in members {
-                if case .border(let c, let isLeft) = vertices[v].kind, c == level {
-                    if isLeft { left.append(v) } else { right.append(v) }
-                    continue
-                }
-                let chain = ancestry(vertices[v].cluster)
-                if let index = chain.firstIndex(where: { clusterParent[$0] == level }), chain[index] != level {
-                    childMembers[chain[index], default: []].append(v)
-                } else {
-                    groups.append((keys[v] ?? 0, vertices[v].order, [v]))
-                }
-            }
-            for (child, items) in childMembers {
-                groups.append((clusterKeys[child] ?? 0, -1, block(items, level: child)))
-            }
-            groups.sort { ($0.key, $0.tie) < ($1.key, $1.tie) }
-            return left + groups.flatMap(\.items) + right
-        }
-        return block(layer, level: nil)
+    private mutating func setOrders(_ layer: [Int]) {
+        for (i, v) in layer.enumerated() { vertices[v].order = i }
     }
 
-    /// Each cluster's mean normalized position over every rank it spans.
-    private func globalClusterKeys(_ layers: [[Int]]) -> [Int: Double] {
-        var sums: [Int: (Double, Double)] = [:]
-        for layer in layers {
-            let size = Double(max(1, layer.count))
-            for v in layer {
-                for c in ancestry(vertices[v].cluster) {
-                    sums[c, default: (0, 0)].0 += Double(vertices[v].order) / size * 1000
-                    sums[c, default: (0, 0)].1 += 1
-                }
-            }
-        }
-        return sums.mapValues { $0.0 / $0.1 }
-    }
-
+    /// The weighted number of segment pairs that cross. Each layer is one
+    /// sweep over its segments with a Fenwick tree of the weights that end at
+    /// each position below, rather than a comparison of every pair.
     private func crossings(_ layers: [[Int]], down: [[(Int, Double)]]) -> Double {
         var total = 0.0
-        for layer in layers {
-            var pairs: [(Int, Int, Double)] = []
-            for v in layer { for (w, weight) in down[v] { pairs.append((vertices[v].order, vertices[w].order, weight)) } }
-            for i in pairs.indices {
-                for j in (i + 1)..<pairs.count {
-                    let a = pairs[i], b = pairs[j]
-                    if (a.0 < b.0 && a.1 > b.1) || (a.0 > b.0 && a.1 < b.1) { total += a.2 * b.2 }
+        for (r, layer) in layers.enumerated() where r + 1 < layers.count {
+            var tree = [Double](repeating: 0, count: layers[r + 1].count + 1)
+            var inserted = 0.0
+            for v in layer {
+                for (w, weight) in down[v] {
+                    var upTo = 0.0, i = vertices[w].order + 1
+                    while i > 0 { upTo += tree[i]; i &= i - 1 }
+                    total += weight * (inserted - upTo)
+                }
+                for (w, weight) in down[v] {
+                    var i = vertices[w].order + 1
+                    while i < tree.count { tree[i] += weight; i += i & -i }
+                    inserted += weight
                 }
             }
         }
         return total
+    }
+}
+
+/// Sorts layers by key, grouping each cluster's vertices into one contiguous
+/// block (recursively), pinning cluster borders to the block ends, and
+/// ordering sibling clusters by a key shared across ranks: the cluster's mean
+/// normalized position over every rank it spans.
+///
+/// Each rank's share of those means is kept, so moving one layer costs that
+/// layer's size and not the whole graph's.
+private struct ClusterSorter {
+    private struct Share { var cluster: Int; var sum: Double; var count: Double }
+
+    /// Clusters with children before parents.
+    private let innermostFirst: [Int]
+    private var shares: [[Share]]
+    private var sums: [Double]
+    private var counts: [Double]
+    // Scratch space, zeroed after each use.
+    private var layerSums: [Double]
+    private var layerCounts: [Double]
+
+    init(_ engine: LayeredEngine, layers: [[Int]]) {
+        innermostFirst = engine.clustersInnermostFirst()
+        shares = Array(repeating: [], count: layers.count)
+        sums = Array(repeating: 0, count: engine.clusterParent.count)
+        counts = sums
+        layerSums = sums
+        layerCounts = sums
+        for r in layers.indices { update(rank: r, layer: layers[r], engine: engine) }
+    }
+
+    /// Records the current order of one layer.
+    mutating func update(rank: Int, layer: [Int], engine: LayeredEngine) {
+        guard !sums.isEmpty else { return }
+        for share in shares[rank] {
+            sums[share.cluster] -= share.sum
+            counts[share.cluster] -= share.count
+        }
+        shares[rank].removeAll(keepingCapacity: true)
+        let size = Double(max(1, layer.count))
+        for v in layer {
+            guard let c = engine.vertices[v].cluster else { continue }
+            layerSums[c] += Double(engine.vertices[v].order) / size * 1000
+            layerCounts[c] += 1
+        }
+        for c in innermostFirst where layerCounts[c] > 0 {
+            if let parent = engine.clusterParent[c] {
+                layerSums[parent] += layerSums[c]
+                layerCounts[parent] += layerCounts[c]
+            }
+            shares[rank].append(Share(cluster: c, sum: layerSums[c], count: layerCounts[c]))
+            sums[c] += layerSums[c]
+            counts[c] += layerCounts[c]
+            layerSums[c] = 0
+            layerCounts[c] = 0
+        }
+    }
+
+    /// Rounded, so the running sums' floating-point error cannot separate
+    /// clusters whose means are equal.
+    private func key(_ cluster: Int) -> Double {
+        counts[cluster] > 0 ? (sums[cluster] / counts[cluster] * 1e6).rounded() / 1e6 : 0
+    }
+
+    func sorted(_ layer: [Int], rank: Int, keys: [Double], engine: LayeredEngine) -> [Int] {
+        guard !sums.isEmpty else {
+            return layer.sorted { (keys[$0], engine.vertices[$0].order) < (keys[$1], engine.vertices[$1].order) }
+        }
+        /// A vertex, or a child cluster's whole block. Ties go to clusters,
+        /// then to declaration order, so the result never depends on hashing.
+        struct Entry: Comparable {
+            var key: Double, order: Int, index: Int, isCluster: Bool
+            static func < (a: Entry, b: Entry) -> Bool { (a.key, a.order, a.index) < (b.key, b.order, b.index) }
+        }
+        var root: [Entry] = []
+        var members: [Int: (left: [Int], entries: [Entry], right: [Int])] = [:]
+        for v in layer {
+            let vertex = engine.vertices[v]
+            guard let c = vertex.cluster else {
+                root.append(Entry(key: keys[v], order: vertex.order, index: v, isCluster: false))
+                continue
+            }
+            if case .border(_, let isLeft) = vertex.kind {
+                if isLeft { members[c, default: ([], [], [])].left.append(v) } else { members[c, default: ([], [], [])].right.append(v) }
+            } else {
+                members[c, default: ([], [], [])].entries.append(Entry(key: keys[v], order: vertex.order, index: v, isCluster: false))
+            }
+        }
+        for c in innermostFirst where members[c] != nil {
+            let entry = Entry(key: key(c), order: -1, index: c, isCluster: true)
+            if let parent = engine.clusterParent[c] {
+                members[parent, default: ([], [], [])].entries.append(entry)
+            } else {
+                root.append(entry)
+            }
+        }
+        var result: [Int] = []
+        result.reserveCapacity(layer.count)
+        func emit(_ entries: [Entry]) {
+            for entry in entries.sorted() {
+                guard entry.isCluster else { result.append(entry.index); continue }
+                guard let block = members[entry.index] else { continue }
+                result += block.left
+                emit(block.entries)
+                result += block.right
+            }
+        }
+        emit(root)
+        return result
     }
 }

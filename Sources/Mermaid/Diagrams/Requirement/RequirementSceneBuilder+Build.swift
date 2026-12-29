@@ -1,5 +1,5 @@
 extension RequirementSceneBuilder {
-    func build() -> Scene {
+    func build() throws -> Scene {
         let nodes = nodes()
         var graph = LayeredGraph()
         graph.direction = diagram.direction
@@ -13,7 +13,7 @@ extension RequirementSceneBuilder {
         graph.edges = zip(diagram.relationships, labels).map { relationship, label in
             .init(from: relationship.source, to: relationship.target, labelSize: Size(label.width + 8, label.height + 4))
         }
-        let layout = LayeredLayout.compute(graph)
+        let layout = try LayeredLayout.compute(graph)
 
         let lineColor = theme.color("relationColor", default: theme.lineColor)
         var items: [SceneItem] = []

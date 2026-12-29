@@ -23,7 +23,7 @@ struct PacketSceneBuilder {
         init(_ config: ConfigValue) {
             rowHeight = max(1, config["rowHeight"]?.numberValue ?? rowHeight)
             bitWidth = max(1, config["bitWidth"]?.numberValue ?? bitWidth)
-            bitsPerRow = max(1, Int(config["bitsPerRow"]?.numberValue ?? Double(bitsPerRow)))
+            bitsPerRow = max(1, Int(saturating: config["bitsPerRow"]?.numberValue ?? Double(bitsPerRow)))
             showBits = config["showBits"]?.boolValue ?? showBits
             descending = config["bitOrder"]?.stringValue?.lowercased() == "descending"
             paddingX = max(0, config["paddingX"]?.numberValue ?? paddingX)

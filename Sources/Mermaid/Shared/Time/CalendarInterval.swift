@@ -72,7 +72,7 @@ struct CalendarInterval: Hashable, Sendable {
             return CivilDateTime.normalized(year: c.year, month: c.month, day: 1)
         case .year:
             let year = date.components.year
-            let floored = Int((Double(year) / Double(step)).rounded(.down)) * step
+            let floored = Int(saturating: (Double(year) / Double(step)).rounded(.down)) * step
             return CivilDateTime.normalized(year: floored, month: 1, day: 1)
         }
     }
@@ -104,7 +104,7 @@ struct CalendarInterval: Hashable, Sendable {
         case .month: return (c.month - 1) % step == 0
         case .week:
             // d3 counts weeks from the week containing the epoch.
-            let weeks = Int(((floor(date).milliseconds - floor(CivilDateTime(milliseconds: 0)).milliseconds)
+            let weeks = Int(saturating: ((floor(date).milliseconds - floor(CivilDateTime(milliseconds: 0)).milliseconds)
                 / (7 * CivilDateTime.msPerDay)).rounded())
             return ((weeks % step) + step) % step == 0
         }
@@ -145,10 +145,10 @@ extension CalendarInterval {
         let i = candidates.firstIndex { $0.2 > target } ?? candidates.count
         if i == candidates.count {
             let step = tickStep(start.milliseconds / year, stop.milliseconds / year, count)
-            return CalendarInterval(.year, every: Int(max(1, step.rounded())))
+            return CalendarInterval(.year, every: Int(saturating: max(1, step.rounded())))
         }
         if i == 0 {
-            return CalendarInterval(.millisecond, every: Int(max(1, tickStep(start.milliseconds, stop.milliseconds, count).rounded())))
+            return CalendarInterval(.millisecond, every: Int(saturating: max(1, tickStep(start.milliseconds, stop.milliseconds, count).rounded())))
         }
         let pick = target / candidates[i - 1].2 < candidates[i].2 / target ? candidates[i - 1] : candidates[i]
         return CalendarInterval(pick.0, every: pick.1)

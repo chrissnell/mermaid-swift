@@ -19,7 +19,7 @@ public enum ConfigValue: Hashable, Sendable {
     public var stringValue: String? {
         switch self {
         case .string(let s): return s
-        case .number(let n): return n == n.rounded() ? String(Int(n)) : String(n)
+        case .number(let n): return n == n.rounded() ? String(Int(saturating: n)) : String(n)
         case .bool(let b): return String(b)
         default: return nil
         }

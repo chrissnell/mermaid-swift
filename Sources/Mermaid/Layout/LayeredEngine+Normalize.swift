@@ -9,7 +9,14 @@ extension LayeredEngine {
     /// Splits every arc into unit-length segments, inserting bend vertices
     /// (and a label vertex in the middle rank of labeled edges). Returns
     /// each input edge's vertex chain in arc direction.
-    mutating func normalize(labelSizes: [Int: Size], edgeCount: Int) -> (segments: [Segment], chains: [[Int]]) {
+    mutating func normalize(labelSizes: [Int: Size], edgeCount: Int) throws -> (segments: [Segment], chains: [[Int]]) {
+        // Long edges add a vertex per rank, so a small source can ask for
+        // millions; count them before allocating any.
+        var count = vertices.count
+        for arc in arcs {
+            count += max(0, vertices[arc.to].rank - vertices[arc.from].rank - 1)
+            try Limits.check(count, Limits.layoutVertices, "nodes and link bends")
+        }
         var segments: [Segment] = []
         var chains = [[Int]](repeating: [], count: edgeCount)
         for arc in arcs {
@@ -64,6 +71,25 @@ extension LayeredEngine {
         return result
     }
 
+    /// Every cluster, with children before their parents.
+    func clustersInnermostFirst() -> [Int] {
+        let depths = clusterParent.indices.map { ancestry($0).count }
+        return clusterParent.indices.sorted { (-depths[$0], $0) < (-depths[$1], $1) }
+    }
+
+    /// Detaches any cluster that contains itself, which walks up the parents
+    /// would otherwise never leave.
+    mutating func breakClusterCycles() {
+        for c in clusterParent.indices {
+            var current = clusterParent[c], steps = 0
+            while let parent = current, parent != c, steps < clusterParent.count {
+                current = clusterParent[parent]
+                steps += 1
+            }
+            if current == c { clusterParent[c] = nil }
+        }
+    }
+
     /// The innermost cluster containing both clusters, or nil for the root.
     func commonCluster(_ a: Int?, _ b: Int?) -> Int? {
         let chainA = ancestry(a)
@@ -74,7 +100,7 @@ extension LayeredEngine {
     /// Adds left and right border vertices to every rank each cluster spans,
     /// so that positioning can keep cluster boxes free of outsiders.
     /// Returns each cluster's rank span.
-    mutating func addClusterBorders() -> [ClosedRange<Int>?] {
+    mutating func addClusterBorders() throws -> [ClosedRange<Int>?] {
         var spans = [ClosedRange<Int>?](repeating: nil, count: clusterParent.count)
         for vertex in vertices {
             for c in ancestry(vertex.cluster) {
@@ -82,6 +108,8 @@ extension LayeredEngine {
                     ?? vertex.rank...vertex.rank
             }
         }
+        try Limits.check(vertices.count + spans.reduce(0) { $0 + ($1?.count ?? 0) * 2 },
+                         Limits.layoutVertices, "nodes and subgraph borders")
         for (c, span) in spans.enumerated() {
             guard let span else { continue }
             for rank in span {

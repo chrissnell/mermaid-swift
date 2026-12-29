@@ -3,7 +3,7 @@
 enum LenientJSON {
     static func parse(_ text: String, at start: SourceLocation = .start) throws -> ConfigValue {
         var scanner = Scanner(text, at: start)
-        let value = try parseValue(&scanner)
+        let value = try parseValue(&scanner, depth: 0)
         scanner.skipWhitespace(newlines: true)
         guard scanner.isAtEnd else {
             throw MermaidError(.configuration, "Unexpected text after configuration value", at: scanner.location)
@@ -11,11 +11,12 @@ enum LenientJSON {
         return value
     }
 
-    private static func parseValue(_ s: inout Scanner) throws -> ConfigValue {
+    private static func parseValue(_ s: inout Scanner, depth: Int) throws -> ConfigValue {
+        try Limits.checkNesting(depth, at: s.location)
         s.skipWhitespace(newlines: true)
         switch s.peek() {
-        case "{": return try parseObject(&s)
-        case "[": return try parseArray(&s)
+        case "{": return try parseObject(&s, depth: depth)
+        case "[": return try parseArray(&s, depth: depth)
         case "\"", "'": return .string(try parseString(&s))
         case nil: throw MermaidError(.configuration, "Expected a value", at: s.location)
         default:
@@ -29,7 +30,7 @@ enum LenientJSON {
         }
     }
 
-    private static func parseObject(_ s: inout Scanner) throws -> ConfigValue {
+    private static func parseObject(_ s: inout Scanner, depth: Int) throws -> ConfigValue {
         s.advance()
         var dict: [String: ConfigValue] = [:]
         while true {
@@ -43,7 +44,7 @@ enum LenientJSON {
             }
             s.skipWhitespace(newlines: true)
             try s.expectConfig(":", "Expected ':' after key '\(key)'")
-            dict[key] = try parseValue(&s)
+            dict[key] = try parseValue(&s, depth: depth + 1)
             s.skipWhitespace(newlines: true)
             if s.consume(",") { continue }
             try s.expectConfig("}", "Expected ',' or '}' in object")
@@ -51,13 +52,13 @@ enum LenientJSON {
         }
     }
 
-    private static func parseArray(_ s: inout Scanner) throws -> ConfigValue {
+    private static func parseArray(_ s: inout Scanner, depth: Int) throws -> ConfigValue {
         s.advance()
         var items: [ConfigValue] = []
         while true {
             s.skipWhitespace(newlines: true)
             if s.consume("]") { return .array(items) }
-            items.append(try parseValue(&s))
+            items.append(try parseValue(&s, depth: depth + 1))
             s.skipWhitespace(newlines: true)
             if s.consume(",") { continue }
             try s.expectConfig("]", "Expected ',' or ']' in array")

@@ -139,22 +139,22 @@ struct NumberFormat: Sendable {
 
     private static func significant(_ x: Double, _ p: Int) -> String {
         guard x != 0 else { return p > 1 ? "0." + String(repeating: "0", count: p - 1) : "0" }
-        let exponent = Int(floor(log10(x)))
+        let exponent = Int(saturating: floor(log10(x)))
         if exponent < -7 || exponent >= p { return exponential(x, p - 1) }
         return String(format: "%.\(max(0, p - 1 - exponent))f", x)
     }
 
     private static func rounded(_ x: Double, _ p: Int) -> String {
         guard x != 0 else { return "0" }
-        let exponent = Int(floor(log10(x)))
+        let exponent = Int(saturating: floor(log10(x)))
         return String(format: "%.\(max(0, p - 1 - exponent))f", x)
     }
 
     private static func si(_ x: Double, _ p: Int) -> String {
         let prefixes = ["y", "z", "a", "f", "p", "n", "µ", "m", "", "k", "M", "G", "T", "P", "E", "Z", "Y"]
         guard x != 0 else { return rounded(0, p) }
-        let exponent = Int(floor(log10(x)))
-        let group = max(-8, min(8, Int(floor(Double(exponent) / 3))))
+        let exponent = Int(saturating: floor(log10(x)))
+        let group = max(-8, min(8, Int(saturating: floor(Double(exponent) / 3))))
         let scaled = x / pow(10, Double(group * 3))
         return rounded(scaled, p) + prefixes[group + 8]
     }

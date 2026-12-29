@@ -15,7 +15,7 @@ extension LayeredComputation {
         let titleAtEnd = graph.direction == .bottomToTop
         var startInset = [Double](repeating: 0, count: spans.count)
         var endInset = [Double](repeating: 0, count: spans.count)
-        for c in clustersInnermostFirst() {
+        for c in engine.clustersInnermostFirst() {
             guard let span = spans[c] else { continue }
             let children = spans.indices.filter { engine.clusterParent[$0] == c }
             startInset[c] = spacing.cluster + (titleAtStart ? titleInsets[c] : 0)
@@ -85,18 +85,16 @@ extension LayeredComputation {
         return column
     }
 
-    func clustersInnermostFirst() -> [Int] {
-        engine.clusterParent.indices.sorted { engine.ancestry($0).count > engine.ancestry($1).count }
-    }
-
     /// Converts engine coordinates to screen coordinates for the direction.
     func output(chains: [[Int]], loops: [Int], spans: [ClosedRange<Int>?]) -> LayeredLayout {
         let vertices = engine.vertices
         var clusterRects = [Int: (minX: Double, maxX: Double, minY: Double, maxY: Double)]()
         let titleAtStart = graph.direction == .topToBottom, titleAtEnd = graph.direction == .bottomToTop
-        for c in clustersInnermostFirst() where spans[c] != nil {
+        var members = [[Int]](repeating: [], count: spans.count)
+        for (i, v) in vertices.enumerated() { if let c = v.cluster { members[c].append(i) } }
+        for c in engine.clustersInnermostFirst() where spans[c] != nil {
             var minX = Double.infinity, maxX = -Double.infinity, minY = Double.infinity, maxY = -Double.infinity
-            for v in vertices where v.cluster == c {
+            for v in members[c].map({ vertices[$0] }) {
                 if case .border(_, let left) = v.kind {
                     if left { minX = min(minX, v.x) } else { maxX = max(maxX, v.x) }
                     continue

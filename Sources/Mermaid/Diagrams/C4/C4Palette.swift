@@ -26,8 +26,8 @@ struct C4Palette {
     var shapePadding: Double { number("c4ShapePadding", 20) }
     var shapeWidth: Double { number("width", 216) }
     var shapeHeight: Double { number("height", 60) }
-    var shapesPerRow: Int { max(1, Int(number("c4ShapeInRow", 4))) }
-    var boundariesPerRow: Int { max(1, Int(number("c4BoundaryInRow", 2))) }
+    var shapesPerRow: Int { max(1, Int(saturating: number("c4ShapeInRow", 4))) }
+    var boundariesPerRow: Int { max(1, Int(saturating: number("c4BoundaryInRow", 2))) }
 
     // MARK: Colors
 

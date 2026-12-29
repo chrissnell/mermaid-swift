@@ -1,6 +1,6 @@
 extension RequirementDiagram: Diagram {
     public func scene(in context: RenderContext) throws -> Scene {
-        RequirementSceneBuilder(diagram: self, context: context).build()
+        try RequirementSceneBuilder(diagram: self, context: context).build()
     }
 }
 

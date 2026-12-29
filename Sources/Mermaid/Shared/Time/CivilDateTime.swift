@@ -44,7 +44,7 @@ public struct CivilDateTime: Hashable, Comparable, Sendable, CustomStringConvert
     static func normalized(year: Int, month: Int, day: Int, hour: Int = 0, minute: Int = 0,
                            second: Int = 0, millisecond: Double = 0) -> CivilDateTime {
         let monthIndex = month - 1
-        let y = year + Int((Double(monthIndex) / 12).rounded(.down))
+        let y = year + Int(saturating: (Double(monthIndex) / 12).rounded(.down))
         let m = ((monthIndex % 12) + 12) % 12 + 1
         let days = Self.days(year: y, month: m, day: 1) + day - 1
         let ms = Double(days) * Self.msPerDay + Double(hour) * 3_600_000 + Double(minute) * 60_000
@@ -90,11 +90,11 @@ extension CivilDateTime {
     }
 
     /// Whole days since 1970-01-01 (negative before it).
-    var dayNumber: Int { Int((milliseconds / Self.msPerDay).rounded(.down)) }
+    var dayNumber: Int { Int(saturating: (milliseconds / Self.msPerDay).rounded(.down)) }
 
     public var components: Components {
         let days = dayNumber
-        var rest = Int((milliseconds - Double(days) * Self.msPerDay).rounded(.down))
+        var rest = Int(saturating: (milliseconds - Double(days) * Self.msPerDay).rounded(.down))
         let (y, m, d) = Self.civil(days: days)
         let hour = rest / 3_600_000
         rest %= 3_600_000
@@ -180,9 +180,9 @@ extension CivilDateTime {
         case .week:
             return CivilDateTime(milliseconds: milliseconds + Self.jsRound(amount * 7) * Self.msPerDay)
         case .month:
-            return addingMonths(Int(amount.rounded(.towardZero)))
+            return addingMonths(Int(saturating: amount.rounded(.towardZero)))
         case .year:
-            return addingMonths(Int(Self.jsRound(amount)) * 12)
+            return addingMonths(Int(saturating: Self.jsRound(amount)) * 12)
         }
     }
 
@@ -190,7 +190,7 @@ extension CivilDateTime {
         guard months != 0 else { return self }
         let c = components
         let total = c.year * 12 + (c.month - 1) + months
-        let year = Int((Double(total) / 12).rounded(.down))
+        let year = Int(saturating: (Double(total) / 12).rounded(.down))
         let month = total - year * 12 + 1
         let day = min(c.day, Self.daysInMonth(year: year, month: month))
         let timeOfDay = milliseconds - Double(dayNumber) * Self.msPerDay

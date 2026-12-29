@@ -1,6 +1,6 @@
 extension EntityRelationshipDiagram: Diagram {
     public func scene(in context: RenderContext) throws -> Scene {
-        EntityRelationshipSceneBuilder(diagram: self, context: context).build()
+        try EntityRelationshipSceneBuilder(diagram: self, context: context).build()
     }
 }
 

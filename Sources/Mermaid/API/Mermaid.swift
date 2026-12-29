@@ -6,8 +6,12 @@
 /// let png = scene.pngData()
 /// ```
 public enum Mermaid {
-    /// Parses source into a diagram without laying it out.
+    /// Parses source into a diagram without laying it out. Source over
+    /// 50,000 bytes is rejected, as it is by mermaid.js.
     public static func parse(_ source: String) throws -> ParsedDiagram {
+        guard source.utf8.count <= Limits.sourceLength else {
+            throw MermaidError(.limitExceeded, "Diagram source is too long (the limit is \(Limits.sourceLength) bytes)")
+        }
         let prepared = try Preprocessor.prepare(source)
         guard let header = prepared.header else {
             throw MermaidError(.emptyDiagram, "No diagram found")
@@ -54,6 +58,10 @@ public struct ParsedDiagram: Sendable {
         let theme = options.theme ?? Theme(config: config)
         let context = RenderContext(theme: theme, measurer: options.measurer, config: config, title: title)
         var scene = try diagram.scene(in: context)
+        let side = max(scene.size.width, scene.size.height)
+        guard side.isFinite, side <= Limits.sceneSide else {
+            throw MermaidError(.limitExceeded, "Diagram is too large to draw")
+        }
         switch options.background {
         case .theme: scene.background = theme.background
         case .transparent: scene.background = nil

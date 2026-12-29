@@ -18,7 +18,7 @@ struct StateLayoutTests {
         let builder = StateSceneBuilder(diagram: diagram, context: RenderContext(measurer: ApproximateTextMeasurer()))
         let measured = builder.measure()
         return Built(diagram: diagram, builder: builder, measured: measured,
-                     layout: LayeredLayout.compute(builder.graph(measured)))
+                     layout: try LayeredLayout.compute(builder.graph(measured)))
     }
 
     /// Groups in a scene by id.
