@@ -1,6 +1,6 @@
 extension ClassDiagram: Diagram {
     public func scene(in context: RenderContext) throws -> Scene {
-        ClassSceneBuilder(diagram: self, context: context).build()
+        try ClassSceneBuilder(diagram: self, context: context).build()
     }
 }
 
@@ -71,10 +71,10 @@ struct ClassSceneBuilder {
         }
     }
 
-    func build() -> Scene {
+    func build() throws -> Scene {
         let measured = measure()
         let graph = makeGraph(measured)
-        let layout = LayeredLayout.compute(graph)
+        let layout = try LayeredLayout.compute(graph)
         var items = clusterItems(layout, measured)
         items += relationItems(layout, measured)
         items += nodeItems(layout, measured)

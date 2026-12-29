@@ -1,5 +1,5 @@
 extension EntityRelationshipSceneBuilder {
-    func build() -> Scene {
+    func build() throws -> Scene {
         var graph = LayeredGraph()
         graph.direction = diagram.direction
         graph.nodeSpacing = setting("nodeSpacing", 140)
@@ -46,7 +46,7 @@ extension EntityRelationshipSceneBuilder {
             graph.edges.append(.init(from: relationship.from, to: relationship.to,
                                      labelSize: isLoop ? nil : labelSize))
         }
-        let layout = LayeredLayout.compute(graph)
+        let layout = try LayeredLayout.compute(graph)
         func frame(_ id: String) -> Rect? {
             if let box = boxes[id], let slot = layout.nodes[id] { return Rect(center: slot.center, size: box.size) }
             return layout.clusters[id]

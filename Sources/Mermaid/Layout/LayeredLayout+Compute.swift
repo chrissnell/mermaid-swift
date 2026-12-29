@@ -1,9 +1,14 @@
 extension LayeredLayout {
-    /// Lays out a graph in layers along its direction.
-    public static func compute(_ graph: LayeredGraph) -> LayeredLayout {
-        if let collapsed = layoutCollapsingDirectedClusters(graph) { return collapsed }
+    /// Lays out a graph in layers along its direction. Throws
+    /// `MermaidError.Kind.limitExceeded` when it is too large to lay out in
+    /// reasonable time and memory.
+    public static func compute(_ graph: LayeredGraph) throws -> LayeredLayout {
+        try Limits.check(graph.nodes.count, Limits.layoutVertices, "nodes")
+        try Limits.check(graph.edges.count, Limits.links, "links")
+        try Limits.check(graph.clusters.count, Limits.clusters, "subgraphs")
+        if let collapsed = try layoutCollapsingDirectedClusters(graph) { return collapsed }
         var computation = LayeredComputation(graph)
-        return computation.run()
+        return try computation.run()
     }
 }
 
@@ -17,6 +22,8 @@ struct LayeredComputation {
     /// Screen-top title inset per cluster, applied on the rank or order axis
     /// depending on direction.
     var titleInsets: [Double] = []
+    /// Cluster index → the first node inside it, at any depth.
+    var representatives: [Int: Int] = [:]
 
     init(_ graph: LayeredGraph) {
         self.graph = graph
@@ -28,9 +35,10 @@ struct LayeredComputation {
         horizontal ? (size.height, size.width) : (size.width, size.height)
     }
 
-    mutating func run() -> LayeredLayout {
+    mutating func run() throws -> LayeredLayout {
         for (i, cluster) in graph.clusters.enumerated() { clusterIndex[cluster.id] = i }
         engine.clusterParent = graph.clusters.map { $0.parent.flatMap { clusterIndex[$0] } }
+        engine.breakClusterCycles()
         engine.clusterLabels = graph.clusters.map { cluster in
             let extents = canonical(cluster.labelSize)
             return horizontal ? Size(0, 0) : Size(extents.across, 0)
@@ -43,9 +51,12 @@ struct LayeredComputation {
             engine.vertices.append(.init(kind: .real(i), width: extents.across, height: extents.along,
                                          cluster: node.cluster.flatMap { clusterIndex[$0] }))
         }
+        for v in engine.vertices.indices {
+            for c in engine.ancestry(engine.vertices[v].cluster) where representatives[c] == nil { representatives[c] = v }
+        }
         // An empty cluster still needs a box: give it an invisible member.
         var placeholders: [Int: Int] = [:]
-        for (i, cluster) in graph.clusters.enumerated() where representative(cluster.id) == nil {
+        for (i, cluster) in graph.clusters.enumerated() where representatives[i] == nil {
             placeholders[i] = engine.vertices.count
             let extents = canonical(Size(max(cluster.labelSize.width, 40), 20))
             engine.vertices.append(.init(kind: .real(-1), width: extents.across, height: extents.along, cluster: i))
@@ -69,8 +80,8 @@ struct LayeredComputation {
 
         engine.removeCycles()
         engine.assignRanks()
-        let (segments, chains) = engine.normalize(labelSizes: labelSizes, edgeCount: graph.edges.count)
-        let spans = engine.addClusterBorders()
+        let (segments, chains) = try engine.normalize(labelSizes: labelSizes, edgeCount: graph.edges.count)
+        let spans = try engine.addClusterBorders()
         let layers = engine.orderVertices(segments: segments)
         var spacing = LayeredEngine.Spacing(node: graph.nodeSpacing, rank: graph.rankSpacing / Double(scale),
                                             cluster: graph.clusterPadding)
@@ -84,11 +95,7 @@ struct LayeredComputation {
     }
 
     func representative(_ clusterID: String) -> Int? {
-        guard let c = clusterIndex[clusterID] else { return nil }
-        return engine.vertices.indices.first { v in
-            guard case .real(let n) = engine.vertices[v].kind, n >= 0 else { return false }
-            return engine.ancestry(engine.vertices[v].cluster).contains(c)
-        }
+        clusterIndex[clusterID].flatMap { representatives[$0] }
     }
 
     func endpoint(_ id: String, _ placeholders: [Int: Int]) -> Int? {

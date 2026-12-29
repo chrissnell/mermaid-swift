@@ -30,6 +30,8 @@ public struct MermaidError: Error, Hashable, Sendable, CustomStringConvertible {
         case semantic
         /// The front matter or an `%%{init}%%` directive was malformed.
         case configuration
+        /// The diagram is too large or too deeply nested to render safely.
+        case limitExceeded
     }
 
     public var kind: Kind

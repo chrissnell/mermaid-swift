@@ -1,6 +1,6 @@
 extension FlowchartDiagram: Diagram {
     public func scene(in context: RenderContext) throws -> Scene {
-        FlowchartSceneBuilder(diagram: self, context: context).build()
+        try FlowchartSceneBuilder(diagram: self, context: context).build()
     }
 }
 
@@ -31,7 +31,7 @@ struct FlowchartSceneBuilder {
         return TextBlock(LabelParser.parse(raw), font: font, measurer: context.measurer, maxWidth: maxWidth)
     }
 
-    func build() -> Scene {
+    func build() throws -> Scene {
         let padding = setting("padding", 15)
         let wrapWidth = setting("wrappingWidth", 200)
         let margin = setting("diagramPadding", 8)
@@ -69,7 +69,7 @@ struct FlowchartSceneBuilder {
                                      labelSize: linkLabels.last!.map { Size($0.width + 4, $0.height + 2) },
                                      minLength: link.length))
         }
-        let layout = LayeredLayout.compute(graph)
+        let layout = try LayeredLayout.compute(graph)
 
         var items: [SceneItem] = []
         let depth = { (id: String) -> Int in

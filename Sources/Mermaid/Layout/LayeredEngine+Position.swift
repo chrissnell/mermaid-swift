@@ -5,6 +5,11 @@ extension LayeredEngine {
         var cluster: Double
     }
 
+    /// For each variable, the ones that must stay at least `gap` to its right
+    /// (or left, when reversed). Ordered, so the same graph always gets the
+    /// same coordinates.
+    typealias Constraints = [[(variable: Int, gap: Double)]]
+
     /// The x variable a vertex's position is bound to. All left (or right)
     /// borders of a cluster share one variable, so a cluster's box is the
     /// same width in every rank and no outside vertex can enter it.
@@ -18,10 +23,17 @@ extension LayeredEngine {
     /// without cluster separation).
     mutating func assignX(layers: [[Int]], segments: [Segment], spacing: Spacing, useClusters: Bool) -> Bool {
         let count = vertices.count + clusterParent.count * 2
-        var constraints: [Int: [Int: Double]] = [:]
+        var constraints = Constraints(repeating: [], count: count)
+        var slots: [Int: Int] = [:]
         func require(_ a: Int, before b: Int, by gap: Double) {
             guard a != b else { return }
-            constraints[a, default: [:]][b] = max(constraints[a]?[b] ?? -.infinity, gap)
+            // Borders share a variable, so the same pair recurs in many ranks.
+            if let slot = slots[a * count + b] {
+                constraints[a][slot].gap = max(constraints[a][slot].gap, gap)
+            } else {
+                slots[a * count + b] = constraints[a].count
+                constraints[a].append((b, gap))
+            }
         }
         for layer in layers {
             let items = useClusters ? layer : layer.filter { if case .border = vertices[$0].kind { false } else { true } }
@@ -35,16 +47,16 @@ extension LayeredEngine {
                         by: clusterLabels[c].width + spacing.cluster * 2)
             }
         }
-        var reverse: [Int: [Int: Double]] = [:]
-        for (a, targets) in constraints { for (b, g) in targets { reverse[b, default: [:]][a] = g } }
+        var reverse = Constraints(repeating: [], count: count)
+        for (a, targets) in constraints.enumerated() { for (b, g) in targets { reverse[b].append((a, g)) } }
         guard let topo = Self.topologicalOrder(count: count, edges: constraints) else { return false }
 
         // Left-packed and right-packed solutions; their average is feasible
         // (difference constraints form a convex set) and balanced.
         var left = [Double](repeating: 0, count: count)
-        for v in topo { for (w, g) in constraints[v] ?? [:] { left[w] = max(left[w], left[v] + g) } }
+        for v in topo { for (w, g) in constraints[v] { left[w] = max(left[w], left[v] + g) } }
         var right = [Double](repeating: 0, count: count)
-        for v in topo.reversed() { for (u, g) in reverse[v] ?? [:] { right[u] = min(right[u], right[v] - g) } }
+        for v in topo.reversed() { for (u, g) in reverse[v] { right[u] = min(right[u], right[v] - g) } }
         let shift = (left.max() ?? 0) - (right.max() ?? 0)
         var x = zip(left, right).map { ($0 + $1 + shift) / 2 }
 
@@ -58,8 +70,8 @@ extension LayeredEngine {
         for pass in 0..<40 {
             let order = pass % 2 == 0 ? topo : topo.reversed()
             for v in order {
-                let lo = (reverse[v] ?? [:]).map { x[$0.key] + $0.value }.max() ?? -.infinity
-                let hi = (constraints[v] ?? [:]).map { x[$0.key] - $0.value }.min() ?? .infinity
+                let lo = reverse[v].reduce(-.infinity) { max($0, x[$1.variable] + $1.gap) }
+                let hi = constraints[v].reduce(.infinity) { min($0, x[$1.variable] - $1.gap) }
                 var target = x[v]
                 if v >= vertices.count {
                     // Cluster sides hug their contents.
@@ -82,8 +94,8 @@ extension LayeredEngine {
     /// curve through those small jogs reads as a wobbly line. Runs of bends
     /// whose feasible intervals overlap share one x (the one closest to their
     /// median); a run breaks where no common x exists.
-    private func straightenLongEdges(_ x: inout [Double], constraints: [Int: [Int: Double]],
-                                     reverse: [Int: [Int: Double]]) {
+    private func straightenLongEdges(_ x: inout [Double], constraints: Constraints, reverse: Constraints) {
+        // In edge order: each run moves the bounds of the ones after it.
         var chains: [Int: [Int]] = [:]
         for v in vertices.indices {
             // Label slots are left where positioning put them: the route may
@@ -92,13 +104,14 @@ extension LayeredEngine {
             guard case .dummy(let edge) = vertices[v].kind else { continue }
             chains[edge, default: []].append(v)
         }
+        let ordered = chains.sorted { $0.key < $1.key }
         func bounds(_ v: Int) -> ClosedRange<Double> {
-            let lo = (reverse[v] ?? [:]).map { x[$0.key] + $0.value }.max() ?? -.infinity
-            let hi = (constraints[v] ?? [:]).map { x[$0.key] - $0.value }.min() ?? .infinity
+            let lo = reverse[v].reduce(-.infinity) { max($0, x[$1.variable] + $1.gap) }
+            let hi = constraints[v].reduce(.infinity) { min($0, x[$1.variable] - $1.gap) }
             return lo...max(lo, hi)
         }
         for _ in 0..<2 {
-            for chain in chains.values {
+            for (_, chain) in ordered {
                 let bends = chain.sorted { vertices[$0].rank < vertices[$1].rank }
                 var start = 0
                 while start < bends.count {
@@ -138,9 +151,9 @@ extension LayeredEngine {
         }
     }
 
-    static func topologicalOrder(count: Int, edges: [Int: [Int: Double]]) -> [Int]? {
+    static func topologicalOrder(count: Int, edges: Constraints) -> [Int]? {
         var indegree = [Int](repeating: 0, count: count)
-        for targets in edges.values { for b in targets.keys { indegree[b] += 1 } }
+        for targets in edges { for (b, _) in targets { indegree[b] += 1 } }
         var queue = (0..<count).filter { indegree[$0] == 0 }
         var order: [Int] = []
         order.reserveCapacity(count)
@@ -149,7 +162,7 @@ extension LayeredEngine {
             let v = queue[head]
             head += 1
             order.append(v)
-            for b in (edges[v] ?? [:]).keys {
+            for (b, _) in edges[v] {
                 indegree[b] -= 1
                 if indegree[b] == 0 { queue.append(b) }
             }
