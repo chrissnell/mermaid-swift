@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. The project
 follows [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Source that is too long, too deeply nested, or too large to lay out
+  throws `MermaidError.Kind.limitExceeded` instead of hanging or
+  exhausting memory. `LayeredLayout.compute` now throws.
+- The same source always produces the same layout; subgraph order used to
+  depend on the process's hash seed.
+- Ordering a layered graph takes time proportional to the layers that
+  moved, not the whole graph for every layer.
+- Links from inside a subgraph to one that encloses it, and repeated
+  subgraph ids, no longer hang.
+- Extreme numbers in source or configuration no longer crash.
+- Bitmaps are capped at 25 million pixels by default (`maxPixels`).
+
 ## 0.1.4
 
 - Project files for open source: security policy, changelog, issue and
