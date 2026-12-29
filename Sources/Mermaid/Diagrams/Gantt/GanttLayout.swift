@@ -34,7 +34,7 @@ struct GanttSettings {
         gridLineStartPadding = number("gridLineStartPadding", 35)
         fontSize = number("fontSize", 11)
         sectionFontSize = number("sectionFontSize", 11)
-        numberSectionStyles = max(1, Int(number("numberSectionStyles", 4)))
+        numberSectionStyles = max(1, Int(saturating: number("numberSectionStyles", 4)))
         axisFormat = config["axisFormat"]?.stringValue
         tickInterval = config["tickInterval"]?.stringValue
         topAxis = config["topAxis"]?.boolValue ?? false

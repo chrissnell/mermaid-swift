@@ -128,8 +128,8 @@ extension DayjsFormat {
         case "a": return c.hour < 12 ? "am" : "pm"
         case "ZZ": return "+0000"
         case "Z": return "+00:00"
-        case "X": return String(Int((date.milliseconds / 1000).rounded(.down)))
-        case "x": return String(Int(date.milliseconds.rounded(.down)))
+        case "X": return String(Int(saturating: (date.milliseconds / 1000).rounded(.down)))
+        case "x": return String(Int(saturating: date.milliseconds.rounded(.down)))
         case "Q": return String((c.month - 1) / 3 + 1)
         case "WW": return pad(isoWeek(c).week, 2)
         case "W": return String(isoWeek(c).week)
@@ -198,18 +198,18 @@ extension DayjsFormat {
         } else {
             let ref = reference.components
             func value(_ keys: String...) -> Double? { keys.lazy.compactMap { values[$0] }.first }
-            let year = value("YYYY").map(Int.init) ?? value("YY").map { Int($0) > 68 ? 1900 + Int($0) : 2000 + Int($0) }
-            var month = value("MMMM", "MMM", "MM", "M").map(Int.init)
-            if month == nil, let quarter = value("Q") { month = (Int(quarter) - 1) * 3 + 1 }
-            let dayOfYear = value("DDDD", "DDD").map(Int.init)
-            let day = value("Do", "DD", "D").map(Int.init)
-            var hour = Int(value("HH", "H", "hh", "h", "kk", "k") ?? 0)
+            let year = value("YYYY").map { Int(saturating: $0) } ?? value("YY").map { Int(saturating: $0) > 68 ? 1900 + Int(saturating: $0) : 2000 + Int(saturating: $0) }
+            var month = value("MMMM", "MMM", "MM", "M").map { Int(saturating: $0) }
+            if month == nil, let quarter = value("Q") { month = (Int(saturating: quarter) - 1) * 3 + 1 }
+            let dayOfYear = value("DDDD", "DDD").map { Int(saturating: $0) }
+            let day = value("Do", "DD", "D").map { Int(saturating: $0) }
+            var hour = Int(saturating: value("HH", "H", "hh", "h", "kk", "k") ?? 0)
             if value("kk", "k") != nil, hour == 24 { hour = 0 }
             if let pm {
                 if pm, hour < 12 { hour += 12 } else if !pm, hour == 12 { hour = 0 }
             }
-            let minute = Int(value("mm", "m") ?? 0)
-            let second = Int(value("ss", "s") ?? 0)
+            let minute = Int(saturating: value("mm", "m") ?? 0)
+            let second = Int(saturating: value("ss", "s") ?? 0)
             let millisecond: Double = value("SSS") ?? value("SS").map { $0 * 10 } ?? value("S").map { $0 * 100 } ?? 0
 
             let resolvedYear = year ?? ref.year

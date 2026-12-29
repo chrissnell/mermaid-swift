@@ -37,10 +37,14 @@ struct C4Parser {
     }
 
     mutating func skipSeparators() {
-        while let c = scanner.peek(), c.isWhitespace || c == ";" { scanner.advance() }
-        if scanner.hasPrefix("%%") {
-            _ = scanner.readLine()
-            skipSeparators()
+        while let c = scanner.peek() {
+            if c.isWhitespace || c == ";" {
+                scanner.advance()
+            } else if scanner.hasPrefix("%%") {
+                _ = scanner.readLine()
+            } else {
+                break
+            }
         }
     }
 
@@ -111,6 +115,7 @@ struct C4Parser {
         case .boundary(let fixedType), .deploymentNode(_, let fixedType):
             let alias = try required("alias", values, macro: macro, at: location)
             addBoundary(alias: alias, values: values, macro: macro, defaultType: fixedType)
+            try Limits.checkNesting(openBoundaries.count, at: location)
             openBoundaries.append((alias, location))
         case .relationship(let kind, _):
             let from = try required("from", values, macro: macro, at: location)
@@ -143,8 +148,8 @@ struct C4Parser {
                 if let y = values["offsetY"].flatMap(Self.integer) { diagram.relationships[i].offsetY = y }
             }
         case .updateLayoutConfig:
-            if let n = values["c4ShapeInRow"].flatMap(Self.integer), n >= 1 { diagram.shapesPerRow = Int(n) }
-            if let n = values["c4BoundaryInRow"].flatMap(Self.integer), n >= 1 { diagram.boundariesPerRow = Int(n) }
+            if let n = values["c4ShapeInRow"].flatMap(Self.integer), n >= 1 { diagram.shapesPerRow = Int(saturating: n) }
+            if let n = values["c4BoundaryInRow"].flatMap(Self.integer), n >= 1 { diagram.boundariesPerRow = Int(saturating: n) }
         case .addElementTag:
             let tag = try required("tagStereo", values, macro: macro, at: location)
             diagram.elementTags[tag] = (diagram.elementTags[tag] ?? .init()).overlaid(with: Self.elementStyle(values))

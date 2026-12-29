@@ -47,6 +47,15 @@ extension StringProtocol {
         return String(self[start...end])
     }
 
+    /// The string, with a number appended if `isTaken` says it is in use.
+    func madeUnique(_ isTaken: (String) -> Bool) -> String {
+        let name = String(self)
+        guard isTaken(name) else { return name }
+        var n = 2
+        while isTaken("\(name)-\(n)") { n += 1 }
+        return "\(name)-\(n)"
+    }
+
     /// The text without one pair of surrounding double quotes, if present.
     var unquoted: String {
         guard count >= 2, hasPrefix("\""), hasSuffix("\"") else { return String(self) }

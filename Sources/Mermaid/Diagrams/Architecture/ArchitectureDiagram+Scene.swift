@@ -125,7 +125,7 @@ struct ArchitectureSceneBuilder {
             let lineHeight = block.height / Double(max(block.lines.count, 1))
             var clipped = block
             // Like mermaid's line clamp, keep only the lines that fit.
-            let fitting = max(1, Int((iconSize - 2) / max(lineHeight, 1)))
+            let fitting = max(1, Int(saturating: (iconSize - 2) / max(lineHeight, 1)))
             if clipped.lines.count > fitting {
                 clipped.lines = Array(clipped.lines.prefix(fitting))
                 clipped.height = lineHeight * Double(fitting)

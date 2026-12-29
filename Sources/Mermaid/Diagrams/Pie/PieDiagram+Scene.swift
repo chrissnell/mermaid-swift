@@ -105,7 +105,7 @@ struct PieSceneBuilder {
         let sectionSize = context.themeNumber("pieSectionTextSize", default: 17)
         let sectionColor = context.themeColor("pieSectionTextColor", default: theme.textColor)
         for arc in arcs {
-            let block = context.label("\(Int(arc.percentage.rounded()))%", size: sectionSize)
+            let block = context.label("\(Int(saturating: arc.percentage.rounded()))%", size: sectionSize)
             let centroid = Self.point(atAngle: arc.midAngle, radius: radius * textPosition)
             pie.append(.text(Self.baselineText(block, at: centroid, color: sectionColor)))
         }

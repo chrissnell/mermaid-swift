@@ -68,7 +68,7 @@ extension ClassSceneBuilder {
         guard let first = points.first else { return [] }
         var result = [first]
         for (a, b) in zip(points, points.dropFirst()) {
-            let count = max(1, Int((a.distance(to: b) / step).rounded(.up)))
+            let count = max(1, Int(saturating: (a.distance(to: b) / step).rounded(.up)))
             result += (1...count).map { a.interpolated(to: b, Double($0) / Double(count)) }
         }
         return result

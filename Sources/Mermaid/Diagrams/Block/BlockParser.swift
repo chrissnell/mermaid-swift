@@ -100,6 +100,7 @@ struct BlockParser {
     /// beyond mermaid.js: `block:2` (digits only) is an anonymous composite
     /// two columns wide, which is what authors mean by it.
     mutating func openComposite(named: Bool, at location: SourceLocation) throws {
+        try Limits.checkNesting(stack.count, at: location)
         var composite = BlockDiagram.Block(id: "", label: "", kind: .composite)
         if named {
             guard let token = try BlockNodeScanner.scan(&scanner) else {
@@ -107,11 +108,11 @@ struct BlockParser {
             }
             if token.id.allSatisfy(\.isNumber), token.label == nil, token.span == nil, let width = Int(token.id) {
                 composite.id = nextID("block")
-                composite.span = max(1, width)
+                composite.span = Self.clampedSpan(width)
             } else {
                 composite.id = token.id
                 composite.label = token.label ?? ""
-                composite.span = max(1, token.span ?? 1)
+                composite.span = Self.clampedSpan(token.span ?? 1)
             }
         } else {
             composite.id = nextID("block")
@@ -123,6 +124,9 @@ struct BlockParser {
         diagram.blocks[current]?.children.append(composite.id)
         stack.append((composite.id, location))
     }
+
+    /// Keeps the sum of a row's spans far from overflowing.
+    static func clampedSpan(_ span: Int) -> Int { min(max(1, span), 1_000) }
 
     // MARK: - Blocks and edges
 
@@ -160,7 +164,7 @@ struct BlockParser {
             diagram.blocks[token.id] = existing
         } else {
             diagram.blocks[token.id] = .init(id: token.id, label: token.label ?? token.id,
-                                             kind: token.kind ?? .node(.rect), span: max(1, token.span ?? 1))
+                                             kind: token.kind ?? .node(.rect), span: Self.clampedSpan(token.span ?? 1))
             diagram.blocks[current]?.children.append(token.id)
         }
         return token.id

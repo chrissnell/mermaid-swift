@@ -4,6 +4,7 @@ extension SequenceParser {
     // MARK: - Blocks
 
     mutating func openBlock(_ kind: SequenceDiagram.BlockKind, _ text: String, _ s: SequenceStatementText) throws {
+        try Limits.checkNesting(openBlocks.count, at: s.location)
         var color: Color?
         var label = text, wrap: Bool?
         if kind == .rect {

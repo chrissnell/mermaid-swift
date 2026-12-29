@@ -13,6 +13,8 @@ struct ArchitectureParser {
     var diagram = ArchitectureDiagram()
     /// Every declared id and whether it names a group.
     var declared: [String: Bool] = [:]
+    /// How many groups enclose each group.
+    var groupDepths: [String: Int] = [:]
 
     static func parse(_ source: DiagramSource) throws -> ArchitectureDiagram {
         var parser = ArchitectureParser()
@@ -49,6 +51,9 @@ struct ArchitectureParser {
         let icon = try Self.icon(&scanner)
         let title = try Self.title(&scanner)
         let parent = try parentClause(&scanner, for: id, kind: "group")
+        let depth = parent.flatMap { groupDepths[$0] }.map { $0 + 1 } ?? 0
+        try Limits.checkNesting(depth, at: location)
+        groupDepths[id] = depth
         try register(id, isGroup: true, at: location)
         diagram.groups.append(.init(id: id, icon: icon, title: title, parent: parent))
     }

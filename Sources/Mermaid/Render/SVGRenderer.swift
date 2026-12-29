@@ -119,8 +119,9 @@ public enum SVGRenderer {
 
     /// Formats numbers with at most two decimals and no trailing zeros.
     static func n(_ value: Double) -> String {
+        guard value.isFinite else { return "0" }
         let rounded = (value * 100).rounded() / 100
-        if rounded == rounded.rounded() { return String(Int(rounded)) }
+        if rounded == rounded.rounded() { return String(Int(saturating: rounded)) }
         var text = String(format: "%.2f", rounded)
         while text.hasSuffix("0") { text.removeLast() }
         return text

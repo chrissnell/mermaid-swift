@@ -30,8 +30,8 @@ public struct Color: Hashable, Sendable, CustomStringConvertible {
 
     /// `#rrggbb`, or `#rrggbbaa` when not fully opaque.
     public var hexString: String {
-        let c = [red, green, blue].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
-        return alpha >= 1 ? "#\(c)" : "#\(c)" + String(format: "%02x", Int((alpha * 255).rounded()))
+        let c = [red, green, blue].map { String(format: "%02x", Int(saturating: ($0 * 255).rounded())) }.joined()
+        return alpha >= 1 ? "#\(c)" : "#\(c)" + String(format: "%02x", Int(saturating: (alpha * 255).rounded()))
     }
 
     public var description: String { hexString }

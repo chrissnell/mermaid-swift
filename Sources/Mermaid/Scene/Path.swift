@@ -120,7 +120,7 @@ extension Path {
             Point(center.x + radiusX * cos(deg * .pi / 180), center.y + radiusY * sin(deg * .pi / 180))
         }
         if connect { line(to: point(start)) } else { move(to: point(start)) }
-        let segments = max(1, Int((abs(end - start) / 90).rounded(.up)))
+        let segments = max(1, Int(saturating: (abs(end - start) / 90).rounded(.up)))
         let step = (end - start) / Double(segments)
         let k = 4.0 / 3.0 * tan(step * .pi / 180 / 4)
         for i in 0..<segments {

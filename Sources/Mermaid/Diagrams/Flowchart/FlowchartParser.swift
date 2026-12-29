@@ -55,7 +55,7 @@ struct FlowchartParser {
 
     mutating func statement() throws {
         if scanner.consumeKeyword("subgraph", caseInsensitive: false) {
-            openSubgraph(restOfStatement())
+            try openSubgraph(restOfStatement())
         } else if scanner.consumeKeyword("end", caseInsensitive: false) {
             try closeSubgraph()
         } else if scanner.consumeKeyword("direction", caseInsensitive: false) {
@@ -155,7 +155,8 @@ struct FlowchartParser {
 
     // MARK: - Subgraphs
 
-    mutating func openSubgraph(_ header: String) {
+    mutating func openSubgraph(_ header: String) throws {
+        try Limits.checkNesting(openSubgraphs.count, at: scanner.location)
         var id = header, title = header
         if let open = header.firstIndex(of: "["), header.hasSuffix("]") {
             id = String(header[..<open]).trimmingWhitespace()
@@ -164,6 +165,8 @@ struct FlowchartParser {
         title = Self.unquote(title.trimmingWhitespace())
         if id.hasPrefix("\"") { id = Self.unquote(id) }
         if id.isEmpty { id = "subGraph\(diagram.subgraphs.count)" }
+        // A repeated id would make a subgraph its own parent when nested.
+        id = id.madeUnique { id in diagram.subgraphs.contains { $0.id == id } }
         let parent = openSubgraphs.last.map { diagram.subgraphs[$0.index].id }
         diagram.subgraphs.append(.init(id: id, title: title, parent: parent))
         openSubgraphs.append(OpenSubgraph(index: diagram.subgraphs.count - 1))
@@ -176,7 +179,9 @@ struct FlowchartParser {
         var members: [String] = []
         for id in open.references where !claimed.contains(id) && !members.contains(id) {
             if let child = diagram.subgraphs.firstIndex(where: { $0.id == id }) {
-                if diagram.subgraphs[child].parent == nil, child != open.index {
+                // A link may name a subgraph that encloses this one.
+                let isEnclosing = openSubgraphs.contains { $0.index == child }
+                if diagram.subgraphs[child].parent == nil, child != open.index, !isEnclosing {
                     diagram.subgraphs[child].parent = diagram.subgraphs[open.index].id
                 }
                 continue
@@ -212,6 +217,8 @@ struct FlowchartParser {
             scanner = probe
             scanner.skipWhitespace()
             let next = try nodeGroup()
+            // `a & b --> c & d` links every pair, so check before expanding.
+            try Limits.check(diagram.links.count + previous.count * next.count, Limits.links, "links", at: scanner.location)
             for from in previous {
                 for to in next {
                     var edge = FlowchartDiagram.Link(from: from, to: to, label: link.label, stroke: link.stroke,
